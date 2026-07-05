@@ -13,6 +13,7 @@ export default function socketHandler(io) {
         });
 
         socket.on("code-change", ({ roomId, code }) => {
+            console.log("📩 Code Received:", code);
 
             socket.to(roomId).emit("receive-code", code);
 
