@@ -1,124 +1,303 @@
-import { nanoid } from "nanoid";
-import pool from "../config/db.js";
+import {
+  createRoom,
+  findRoomByRoomId,
+  addRoomMember,
+  getRoomsForUser,
+  updateRoomCode,
+} from "../models/Room.js";
 
-// ==========================
-// Create Room
-// ==========================
-export const createRoom = async (req, res) => {
+import { getMessagesByRoom } from "../models/Message.js";
+
+import {
+  saveCodeSnapshot,
+  getCodeHistory,
+  getCodeSnapshotById,
+} from "../models/CodeHistory.js";
+
+// ===============================
+// GENERATE SHORT ROOM CODE
+// ===============================
+
+const generateRoomCode = () => {
+
+  return Math.random()
+    .toString(36)
+    .substring(2, 8)
+    .toUpperCase();
+
+};
+
+// ===============================
+// CREATE ROOM
+// ===============================
+
+export const createRoomHandler = async (req, res) => {
+
   try {
-    const { language } = req.body;
 
-    const roomId = nanoid(8);
+    const { roomName } = req.body;
+    const userId = req.user.id;
 
-    const result = await pool.query(
-      `INSERT INTO rooms (room_id, language, code, created_by)
-       VALUES ($1, $2, $3, $4)
-       RETURNING *`,
-      [
-        roomId,
-        language || "javascript",
-        "",
-        req.user.id,
-      ]
-    );
+    let roomId = generateRoomCode();
+
+    let existing = await findRoomByRoomId(roomId);
+
+    while (existing) {
+      roomId = generateRoomCode();
+      existing = await findRoomByRoomId(roomId);
+    }
+
+    const room = await createRoom(roomId, roomName || "Untitled Room", userId);
+
+    await addRoomMember(room.id, userId);
 
     res.status(201).json({
       success: true,
-      message: "Room Created Successfully",
-      room: result.rows[0],
+      message: "Room created successfully",
+      room,
     });
 
-  } catch (error) {
+  } catch (err) {
 
-    console.log(error);
-
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    console.error("Create room error:", err);
+    res.status(500).json({ success: false, message: "Server error creating room" });
 
   }
+
 };
 
-// ==========================
-// Join Room
-// ==========================
-export const joinRoom = async (req, res) => {
+// ===============================
+// JOIN ROOM
+// ===============================
+
+export const joinRoomHandler = async (req, res) => {
+
   try {
-    const { roomId } = req.body;
 
-    console.log("Room ID received:", roomId);
+    const { roomId } = req.params;
+    const userId = req.user.id;
 
-    // Validation
-    if (!roomId) {
-      return res.status(400).json({
-        success: false,
-        message: "Room ID is required",
-      });
+    const room = await findRoomByRoomId(roomId);
+
+    if (!room) {
+      return res.status(404).json({ success: false, message: "Room not found" });
     }
 
-    const result = await pool.query(
-      "SELECT * FROM rooms WHERE room_id = $1",
-      [roomId]
-    );
+    await addRoomMember(room.id, userId);
 
-    console.log("Database Result:", result.rows);
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Room not found",
-      });
-    }
+    const messages = await getMessagesByRoom(room.id);
 
     res.status(200).json({
       success: true,
-      message: "Room Joined Successfully",
-      room: result.rows[0],
+      message: "Joined room successfully",
+      room,
+      messages,
     });
 
-  } catch (error) {
-    console.error(error);
+  } catch (err) {
 
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    console.error("Join room error:", err);
+    res.status(500).json({ success: false, message: "Server error joining room" });
+
   }
+
 };
-// ==========================
-// Get Room
-// ==========================
-export const getRoom = async (req, res) => {
+
+// ===============================
+// GET ROOM DETAILS
+// ===============================
+
+export const getRoomHandler = async (req, res) => {
 
   try {
 
     const { roomId } = req.params;
 
-    const result = await pool.query(
-      "SELECT * FROM rooms WHERE room_id = $1",
-      [roomId]
-    );
+    const room = await findRoomByRoomId(roomId);
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Room not found",
-      });
+    if (!room) {
+      return res.status(404).json({ success: false, message: "Room not found" });
     }
+
+    const messages = await getMessagesByRoom(room.id);
 
     res.status(200).json({
       success: true,
-      room: result.rows[0],
+      room,
+      messages,
     });
 
-  } catch (error) {
+  } catch (err) {
 
-    res.status(500).json({
-      success: false,
-      message: error.message,
-    });
+    console.error("Get room error:", err);
+    res.status(500).json({ success: false, message: "Server error fetching room" });
 
   }
 
 };
+
+// ===============================
+// GET USER'S RECENT ROOMS
+// ===============================
+
+export const getMyRoomsHandler = async (req, res) => {
+
+  try {
+
+    const userId = req.user.id;
+
+    const rooms = await getRoomsForUser(userId);
+
+    res.status(200).json({
+      success: true,
+      rooms,
+    });
+
+  } catch (err) {
+
+    console.error("Get my rooms error:", err);
+    res.status(500).json({ success: false, message: "Server error fetching rooms" });
+
+  }
+
+};
+
+// ===============================
+// SAVE CODE (manual save button -> live snapshot + history entry)
+// ===============================
+
+export const saveCodeHandler = async (req, res) => {
+
+  try {
+
+    const { roomId } = req.params;
+    const { code } = req.body;
+    const userId = req.user.id;
+    const username = req.user.username;
+
+    if (code === undefined) {
+      return res.status(400).json({ success: false, message: "Code content is required" });
+    }
+
+    const room = await findRoomByRoomId(roomId);
+
+    if (!room) {
+      return res.status(404).json({ success: false, message: "Room not found" });
+    }
+
+    const updatedRoom = await updateRoomCode(roomId, code);
+
+    const snapshot = await saveCodeSnapshot(room.id, code, userId, username);
+
+    res.status(200).json({
+      success: true,
+      message: "Code saved successfully",
+      room: updatedRoom,
+      snapshot,
+    });
+
+  } catch (err) {
+
+    console.error("Save code error:", err);
+    res.status(500).json({ success: false, message: "Server error saving code" });
+
+  }
+
+};
+
+// ===============================
+// LOAD CODE (latest saved snapshot for a room)
+// ===============================
+
+export const loadCodeHandler = async (req, res) => {
+
+  try {
+
+    const { roomId } = req.params;
+
+    const room = await findRoomByRoomId(roomId);
+
+    if (!room) {
+      return res.status(404).json({ success: false, message: "Room not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      code: room.code_content,
+      language: room.language,
+    });
+
+  } catch (err) {
+
+    console.error("Load code error:", err);
+    res.status(500).json({ success: false, message: "Server error loading code" });
+
+  }
+
+};
+
+// ===============================
+// GET CODE HISTORY (version list)
+// ===============================
+
+export const getCodeHistoryHandler = async (req, res) => {
+
+  try {
+
+    const { roomId } = req.params;
+
+    const room = await findRoomByRoomId(roomId);
+
+    if (!room) {
+      return res.status(404).json({ success: false, message: "Room not found" });
+    }
+
+    const history = await getCodeHistory(room.id);
+
+    res.status(200).json({
+      success: true,
+      history,
+    });
+
+  } catch (err) {
+
+    console.error("Get code history error:", err);
+    res.status(500).json({ success: false, message: "Server error fetching history" });
+
+  }
+
+};
+
+// ===============================
+// RESTORE A SNAPSHOT (sets it as current room code)
+// ===============================
+
+export const restoreCodeHandler = async (req, res) => {
+
+  try {
+
+    const { roomId, snapshotId } = req.params;
+
+    const snapshot = await getCodeSnapshotById(snapshotId);
+
+    if (!snapshot) {
+      return res.status(404).json({ success: false, message: "Snapshot not found" });
+    }
+
+    const updatedRoom = await updateRoomCode(roomId, snapshot.code_snapshot);
+
+    res.status(200).json({
+      success: true,
+      message: "Code restored successfully",
+      room: updatedRoom,
+    });
+
+  } catch (err) {
+
+    console.error("Restore code error:", err);
+    res.status(500).json({ success: false, message: "Server error restoring code" });
+
+  }
+
+};
+

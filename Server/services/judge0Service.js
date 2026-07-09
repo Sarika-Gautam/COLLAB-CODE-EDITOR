@@ -1,12 +1,7 @@
 import axios from "axios";
 
-const JUDGE0_URL = "https://judge0-ce.p.rapidapi.com/submissions";
-
-const headers = {
-  "Content-Type": "application/json",
-  "X-RapidAPI-Key": process.env.RAPIDAPI_KEY,
-  "X-RapidAPI-Host": "judge0-ce.p.rapidapi.com",
-};
+const JUDGE0_URL =
+  "https://ce.judge0.com/submissions?base64_encoded=false&wait=true";
 
 export const executeCode = async (
   source_code,
@@ -14,20 +9,19 @@ export const executeCode = async (
   stdin = ""
 ) => {
   try {
-    // Step 1: Submit Code
-    const submission = await axios.post(
-      `${JUDGE0_URL}?base64_encoded=false&wait=true`,
-      {
-        source_code,
-        language_id,
-        stdin,
-      },
-      { headers }
+    const response = await axios.post(JUDGE0_URL, {
+      source_code,
+      language_id,
+      stdin,
+    });
+
+    return response.data;
+  } catch (error) {
+    console.error(
+      "Judge0 Error:",
+      error.response?.data || error.message
     );
 
-    return submission.data;
-  } catch (error) {
-    console.error("Judge0 Error:", error.message);
-    throw error;
+    throw new Error("Failed to execute code");
   }
 };

@@ -1,53 +1,33 @@
 import jwt from "jsonwebtoken";
-import pool from "../config/db.js";
+import dotenv from "dotenv";
 
-export const protect = async (req, res, next) => {
-  try {
-    console.log("Authorization Header:", req.headers.authorization);
+dotenv.config();
 
-    let token;
+// ===============================
+// VERIFY JWT TOKEN
+// ===============================
 
-    if (
-      req.headers.authorization &&
-      req.headers.authorization.startsWith("Bearer")
-    ) {
-      token = req.headers.authorization.split(" ")[1];
+const authMiddleware = (req, res, next) => {
 
-      console.log("Token:", token);
+  const authHeader = req.headers["authorization"];
 
-      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+  const token = authHeader && authHeader.split(" ")[1]; // "Bearer <token>"
 
-      console.log("Decoded:", decoded);
-
-      const result = await pool.query(
-        "SELECT id, name, email, avatar, created_at FROM users WHERE id = $1",
-        [decoded.id]
-      );
-
-      console.log(result.rows);
-
-      if (result.rows.length === 0) {
-        return res.status(401).json({
-          success: false,
-          message: "User not found",
-        });
-      }
-
-      req.user = result.rows[0];
-
-      next();
-    } else {
-      return res.status(401).json({
-        success: false,
-        message: "No Token",
-      });
-    }
-  } catch (err) {
-    console.log(err);
-
-    return res.status(401).json({
-      success: false,
-      message: err.message,
-    });
+  if (!token) {
+    return res.status(401).json({ success: false, message: "No token provided" });
   }
+
+  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+
+    if (err) {
+      return res.status(403).json({ success: false, message: "Invalid or expired token" });
+    }
+
+    req.user = decoded; // { id, username, email }
+    next();
+
+  });
+
 };
+
+export default authMiddleware;

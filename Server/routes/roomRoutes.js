@@ -1,20 +1,30 @@
 import express from "express";
-import { protect } from "../middleware/authMiddleware.js";
+import authMiddleware from "../middleware/authMiddleware.js";
+
 import {
-  createRoom,
-  joinRoom,
-  getRoom,
+  createRoomHandler,
+  joinRoomHandler,
+  getRoomHandler,
+  getMyRoomsHandler,
+  saveCodeHandler,
+  loadCodeHandler,
+  getCodeHistoryHandler,
+  restoreCodeHandler,
 } from "../controllers/roomController.js";
 
 const router = express.Router();
 
-// Create Room
-router.post("/create", protect, createRoom);
+router.use(authMiddleware);
 
-// Join Room
-router.post("/join", protect, joinRoom);
+router.post("/create", createRoomHandler);
+router.post("/join/:roomId", joinRoomHandler);
+router.get("/my-rooms", getMyRoomsHandler);
+router.get("/:roomId", getRoomHandler);
 
-// Get Room Details
-router.get("/:roomId", protect, getRoom);
+router.post("/:roomId/save-code", saveCodeHandler);
+router.get("/:roomId/load-code", loadCodeHandler);
+router.get("/:roomId/history", getCodeHistoryHandler);
+router.post("/:roomId/restore/:snapshotId", restoreCodeHandler);
 
 export default router;
+

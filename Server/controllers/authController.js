@@ -1,148 +1,147 @@
 import bcrypt from "bcryptjs";
-import pool from "../config/db.js";
-import generateToken from "../utils/generateToken.js";
+import jwt from "jsonwebtoken";
+import dotenv from "dotenv";
 
-// =======================
-// Register User
-// =======================
-export const registerUser = async (req, res) => {
+import {
+  createUser,
+  findUserByEmail,
+  findUserByUsername,
+  findUserById,
+} from "../models/User.js";
+
+dotenv.config();
+
+// ===============================
+// REGISTER
+// ===============================
+
+export const register = async (req, res) => {
+
   try {
-    console.log("Register Request Body:", req.body);
 
-    const { name, email, password } = req.body;
+    const { username, email, password } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "Please fill all fields",
-      });
+    if (!username || !email || !password) {
+      return res.status(400).json({ success: false, message: "All fields are required" });
     }
 
-    // Check if user already exists
-    const existingUser = await pool.query(
-      "SELECT * FROM users WHERE email = $1",
-      [email]
-    );
+    const existingEmail = await findUserByEmail(email);
 
-    if (existingUser.rows.length > 0) {
-      return res.status(400).json({
-        success: false,
-        message: "User already exists",
-      });
+    if (existingEmail) {
+      return res.status(409).json({ success: false, message: "Email already registered" });
     }
 
-    // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const existingUsername = await findUserByUsername(username);
 
-    // Insert user
-    const result = await pool.query(
-      `INSERT INTO users (name, email, password)
-       VALUES ($1, $2, $3)
-       RETURNING id, name, email, avatar, created_at`,
-      [name, email, hashedPassword]
+    if (existingUsername) {
+      return res.status(409).json({ success: false, message: "Username already taken" });
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const user = await createUser(username, email, passwordHash);
+
+    const token = jwt.sign(
+      { id: user.id, username: user.username, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
     );
-
-    const user = result.rows[0];
 
     res.status(201).json({
       success: true,
-      message: "User Registered Successfully",
-      token: generateToken(user.id),
+      message: "User registered successfully",
+      token,
       user,
     });
 
-  } catch (error) {
-    console.log("========== REGISTER ERROR ==========");
-    console.error(error);
-    console.log("===================================");
+  } catch (err) {
 
-    res.status(500).json({
-      success: false,
-      message: error.message || "Unknown Error",
-      error: String(error),
-    });
+    console.error("Register error:", err);
+    res.status(500).json({ success: false, message: "Server error during registration" });
+
   }
+
 };
 
-// =======================
-// Login User
-// =======================
-export const loginUser = async (req, res) => {
+// ===============================
+// LOGIN
+// ===============================
+
+export const login = async (req, res) => {
+
   try {
-    console.log("Login Request Body:", req.body);
 
     const { email, password } = req.body;
 
     if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: "Please fill all fields",
-      });
+      return res.status(400).json({ success: false, message: "Email and password are required" });
     }
 
-    const result = await pool.query(
-      "SELECT * FROM users WHERE email = $1",
-      [email]
-    );
+    const user = await findUserByEmail(email);
 
-    if (result.rows.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Email or Password",
-      });
+    if (!user) {
+      return res.status(401).json({ success: false, message: "Invalid email or password" });
     }
 
-    const user = result.rows[0];
-
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = await bcrypt.compare(password, user.password_hash);
 
     if (!isMatch) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid Email or Password",
-      });
+      return res.status(401).json({ success: false, message: "Invalid email or password" });
     }
 
-    delete user.password;
+    const token = jwt.sign(
+      { id: user.id, username: user.username, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
 
     res.status(200).json({
       success: true,
-      message: "Login Successful",
-      token: generateToken(user.id),
+      message: "Login successful",
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+      },
+    });
+
+  } catch (err) {
+
+    console.error("Login error:", err);
+    res.status(500).json({ success: false, message: "Server error during login" });
+
+  }
+
+};
+
+// ===============================
+// GET PROFILE (protected)
+// ===============================
+
+export const getProfile = async (req, res) => {
+
+  try {
+
+    const userId = req.user.id;
+
+    const user = await findUserById(userId);
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    res.status(200).json({
+      success: true,
       user,
     });
 
-  } catch (error) {
-    console.log("========== LOGIN ERROR ==========");
-    console.error(error);
-    console.log("================================");
+  } catch (err) {
 
-    res.status(500).json({
-      success: false,
-      message: error.message || "Unknown Error",
-      error: String(error),
-    });
+    console.error("Get profile error:", err);
+    res.status(500).json({ success: false, message: "Server error fetching profile" });
+
   }
-};
 
-// =======================
-// Current User
-// =======================
-export const getCurrentUser = async (req, res) => {
-  try {
-    res.status(200).json({
-      success: true,
-      user: req.user,
-    });
-  } catch (error) {
-    console.log("========== GET USER ERROR ==========");
-    console.error(error);
-    console.log("====================================");
-
-    res.status(500).json({
-      success: false,
-      message: error.message || "Unknown Error",
-      error: String(error),
-    });
-  }
 };
+;
