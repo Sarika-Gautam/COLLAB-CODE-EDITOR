@@ -162,11 +162,15 @@ export const generateHandler = async (req, res) => {
 
     res.status(200).json({ success: true, result: code });
 
-  } catch (err) {
+  } 
 
-    console.error("AI generate error:", err.message);
-    res.status(500).json({ success: false, message: "AI service failed. Try again." });
+  catch (err) {
+  console.error("========== AI CONTROLLER ERROR ==========");
+  console.error(err);
 
+  res.status(500).json({
+    success: false,
+    message: err.message,
+  });
+}
   }
-
-};

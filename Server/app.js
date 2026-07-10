@@ -5,6 +5,7 @@ import dotenv from "dotenv";
 import authRoutes from "./routes/authRoutes.js";
 import roomRoutes from "./routes/roomRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
+import executeRoutes from "./routes/executeRoutes.js";
 import pool from "./config/db.js";
 
 dotenv.config();
@@ -80,7 +81,7 @@ app.get("/health", async (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/rooms", roomRoutes);
 app.use("/api/ai", aiRoutes);
-
+app.use("/api/execute", executeRoutes);
 // ===============================
 // 404 HANDLER
 // ===============================

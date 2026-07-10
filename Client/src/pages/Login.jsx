@@ -31,6 +31,7 @@ function Login() {
       const res = await loginUser(email, password);
 
       if (res.success) {
+        localStorage.setItem("username", res.user.username);
         login(res.user, res.token);
         navigate("/dashboard");
       } else {

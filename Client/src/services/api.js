@@ -4,14 +4,13 @@ import axios from "axios";
 // AXIOS INSTANCE
 // ===============================
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
 });
-const API = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
-});
+
 // -------------------------------
 // AUTO-ATTACH JWT TOKEN TO EVERY REQUEST
 // -------------------------------
@@ -146,7 +145,11 @@ export const runCode = async (code, languageId) => {
 
   try {
 
-    const res = await api.post("/execute", { code, languageId });
+    const res = await api.post("/execute", { 
+      source_code: code,
+      language_id: languageId,
+      stdin: "",
+    });
     return res.data;
 
   } catch (err) {

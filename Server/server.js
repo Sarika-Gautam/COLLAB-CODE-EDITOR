@@ -4,7 +4,9 @@ import { Server } from "socket.io";
 
 import app from "./app.js";
 import socketHandler from "./sockets/socketHandler.js";
+import aiRoutes from "./routes/aiRoutes.js";
 
+app.use("/api/ai", aiRoutes);
 dotenv.config();
 
 const PORT = process.env.PORT || 5000;

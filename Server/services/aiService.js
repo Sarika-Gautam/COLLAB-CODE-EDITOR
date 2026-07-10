@@ -1,128 +1,122 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 
 dotenv.config();
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY,
+});
 
 // ===============================
 // SHARED CALL HELPER
 // ===============================
 
 const callGemini = async (prompt) => {
+  try {
+    const response = await ai.models.generateContent({
+      model: "gemini-3.5-flash",
+      contents: prompt,
+    });
 
-  const result = await model.generateContent(prompt);
-  const response = result.response;
-  return response.text();
-
+    return response.text;
+  } catch (err) {
+    console.error("========== GEMINI ERROR ==========");
+    console.error(err);
+    throw err;
+  }
 };
 
 // ===============================
-// EXPLAIN CODE
+// EXPLAIN
 // ===============================
 
 export const explainCode = async (code, language) => {
+  return await callGemini(`
+You are a coding tutor.
 
-  const prompt = `You are a helpful coding tutor. Explain the following ${language} code in simple, clear terms for a student learning to code. Break down what it does step by step. Keep it concise (under 200 words).
+Explain this ${language} code in simple Hinglish.
 
 Code:
-\`\`\`${language}
 ${code}
-\`\`\`
-
-Explanation:`;
-
-  return await callGemini(prompt);
-
+`);
 };
 
 // ===============================
-// REVIEW CODE
+// REVIEW
 // ===============================
 
 export const reviewCode = async (code, language) => {
+  return await callGemini(`
+Review this ${language} code.
 
-  const prompt = `You are an experienced code reviewer. Review the following ${language} code and provide constructive feedback on: code quality, potential bugs, best practices, and readability. Be concise and use bullet points. Keep it under 250 words.
+Tell:
+- Bugs
+- Best Practices
+- Improvements
 
 Code:
-\`\`\`${language}
 ${code}
-\`\`\`
-
-Review:`;
-
-  return await callGemini(prompt);
-
+`);
 };
 
 // ===============================
-// FIX BUGS
+// FIX
 // ===============================
 
 export const fixCode = async (code, language) => {
+  return await callGemini(`
+Fix this ${language} code.
 
-  const prompt = `You are a debugging expert. Analyze the following ${language} code for bugs or errors. If you find any, provide the corrected code and briefly explain what was wrong. If there are no bugs, say so clearly. Format your response with a short explanation followed by the corrected code in a code block.
+Return only corrected code with explanation.
 
 Code:
-\`\`\`${language}
 ${code}
-\`\`\`
-
-Response:`;
-
-  return await callGemini(prompt);
-
+`);
 };
 
 // ===============================
-// OPTIMIZE CODE
+// OPTIMIZE
 // ===============================
 
 export const optimizeCode = async (code, language) => {
+  return await callGemini(`
+Optimize this ${language} code.
 
-  const prompt = `You are a performance optimization expert. Analyze the following ${language} code and suggest optimizations for better performance, efficiency, or cleaner structure. Provide the optimized code along with a brief explanation of what changed and why.
+Explain changes.
 
 Code:
-\`\`\`${language}
 ${code}
-\`\`\`
-
-Response:`;
-
-  return await callGemini(prompt);
-
+`);
 };
 
 // ===============================
-// COMPLEXITY ANALYSIS
+// COMPLEXITY
 // ===============================
 
 export const analyzeComplexity = async (code, language) => {
+  return await callGemini(`
+Find Time Complexity and Space Complexity.
 
-  const prompt = `You are an algorithms expert. Analyze the following ${language} code and provide its Time Complexity and Space Complexity in Big-O notation. Briefly justify your answer in 2-3 sentences.
+Explain briefly.
+
+Language:
+${language}
 
 Code:
-\`\`\`${language}
 ${code}
-\`\`\`
-
-Analysis:`;
-
-  return await callGemini(prompt);
-
+`);
 };
 
 // ===============================
-// GENERATE CODE FROM DESCRIPTION
+// GENERATE
 // ===============================
 
 export const generateCode = async (description, language) => {
+  return await callGemini(`
+Write clean ${language} code.
 
-  const prompt = `You are a code generator. Write clean, working ${language} code based on this description: "${description}". Only return the code in a code block, with minimal comments explaining key parts.
-
-Code:`;
-
-  return await callGemini(prompt);
-
+Task:
+${description}
+`);
 };
+
